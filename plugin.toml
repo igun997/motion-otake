@@ -1,0 +1,50 @@
+id = "motion"
+name = "Motion"
+version = "0.1.0"
+description = "An agent that makes motion videos for social media in any aspect ratio: written as code with HyperFrames and SVG, with a voice-over from Gemini."
+repository = "igun997/motion-otake"
+api = 1
+otake = ">=0.14.0"
+runtime = "native"
+
+[permissions]
+network = ["generativelanguage.googleapis.com", "bikinmotion.id"]
+files = true
+
+[provides]
+tools = true
+views = true
+agent = true
+
+[auth.oauth]
+authorize = "https://bikinmotion.id/app/oauth/authorize"
+token = "https://bikinmotion.id/app/oauth/token"
+revoke = "https://bikinmotion.id/app/oauth/revoke"
+register = "https://bikinmotion.id/app/oauth/register"
+params = { resource = "https://bikinmotion.id/app/mcp" }
+
+[[settings]]
+key = "gemini_api_key"
+label = "Gemini API key"
+secret = true
+hint = "From Google AI Studio. Used for the voice-over and for looking at frames."
+
+[[settings]]
+key = "tts_model"
+label = "Voice model"
+hint = "Empty: gemini-3.8-flash-tts."
+
+[[settings]]
+key = "tts_voice"
+label = "Voice"
+hint = "A Gemini voice name such as Kore, Puck, Charon or Aoede. Empty: Kore."
+
+[[settings]]
+key = "vision_model"
+label = "Model that looks at frames"
+hint = "Empty: gemini-3.8-flash."
+
+[[settings]]
+key = "tools_path"
+label = "Folders with node, ffmpeg, python3 and git"
+hint = "Only when Otake does not find them by itself, for example /opt/homebrew/bin. Several are joined with a colon."

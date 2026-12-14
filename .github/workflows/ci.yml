@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+
+  # One program for each platform Otake runs on, named as Otake looks for it.
+  build:
+    needs: check
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            asset: plugin-x86_64-linux
+          - os: macos-14
+            asset: plugin-aarch64-macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release --locked
+      - run: cp target/release/motion-otake ${{ matrix.asset }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+
+  # On a tag `v<version>`: the release Otake installs and updates from.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="$(grep -m1 '^version' plugin.toml | cut -d'"' -f2)"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::plugin.toml says version $version, the tag is $TAG"
+            exit 1
+          fi
+          cp plugin.toml dist/plugin.toml
+          (cd dist && sha256sum plugin.toml plugin-x86_64-linux plugin-aarch64-macos > SHA256SUMS)
+          gh release create "$TAG" dist/plugin.toml dist/plugin-x86_64-linux dist/plugin-aarch64-macos dist/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes
