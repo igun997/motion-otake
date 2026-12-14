@@ -144,18 +144,11 @@ impl Running {
         self.started.elapsed().as_secs()
     }
 
-    /// The last line it wrote so far: where a long job says how far it is.
+    /// How far it says it is, from the end of what it printed so far.
     pub fn saying(&self) -> Option<String> {
-        [&self.err, &self.out].into_iter().find_map(|path| {
-            let bytes = std::fs::read(path).ok()?;
-            let from = bytes.len().saturating_sub(4096);
-            let text = String::from_utf8_lossy(&bytes[from..]).into_owned();
-            // A progress line is drawn over itself with carriage returns.
-            text.split(['\n', '\r'])
-                .map(str::trim)
-                .rfind(|line| !line.is_empty())
-                .map(|line| tail(line, 160))
-        })
+        let bytes = std::fs::read(&self.out).ok()?;
+        let from = bytes.len().saturating_sub(4096);
+        progress(&String::from_utf8_lossy(&bytes[from..]))
     }
 
     /// Waits up to `most` for it to end. `None`: it is still running.
@@ -201,6 +194,30 @@ impl Running {
     }
 }
 
+/// What the end of a program's output says of how far it is. HyperFrames says it for
+/// programs to read (`@hf-progress {"code": "capture", "done": 120, "total": 900, "pct": 13}`);
+/// of another program the last line it printed is taken.
+fn progress(printed: &str) -> Option<String> {
+    // A progress line is drawn over itself with carriage returns.
+    let mut lines = printed
+        .split(['\n', '\r'])
+        .map(str::trim)
+        .filter(|line| !line.is_empty());
+    let last = lines.clone().next_back()?;
+    let Some(told) = lines.rfind(|line| line.starts_with("@hf-progress ")) else {
+        return (!last.starts_with('@')).then(|| tail(last, 120));
+    };
+    let told: serde_json::Value =
+        serde_json::from_str(told.trim_start_matches("@hf-progress ")).ok()?;
+    let percent = told["pct"].as_u64()?;
+    Some(match (told["done"].as_u64(), told["total"].as_u64()) {
+        (Some(done), Some(total)) if told["code"] == "capture" => {
+            format!("{percent}%, frame {done} of {total}.")
+        }
+        _ => format!("{percent}%."),
+    })
+}
+
 fn unique() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -236,6 +253,22 @@ mod tests {
     fn a_word_is_quoted_for_the_shell() {
         assert_eq!(quoted("/a b/c"), "'/a b/c'");
         assert_eq!(quoted("it's"), r"'it'\''s'");
+    }
+
+    #[test]
+    fn a_render_says_how_far_it_is() {
+        let printed = "  ███░░  12%  Streaming frame 700/5940\r@hf-progress {\"code\":\"capture\",\"done\":700,\"total\":5940,\"pct\":12}\n  ███░░  68%  Streaming frame 3932/5940\n@hf-progress {\"code\":\"capture\",\"done\":3932,\"total\":5940,\"pct\":68}\n";
+        assert_eq!(progress(printed).unwrap(), "68%, frame 3932 of 5940.");
+        assert_eq!(
+            progress("@hf-progress {\"code\":\"encode\",\"pct\":90}\n").unwrap(),
+            "90%."
+        );
+        assert_eq!(
+            progress("added 212 packages\n\n").unwrap(),
+            "added 212 packages"
+        );
+        assert!(progress("@hf-diagnostic {\"code\":\"X\"}\n").is_none());
+        assert!(progress("").is_none());
     }
 
     #[test]

@@ -19,7 +19,7 @@ How you work, in this order:
 4. Plan the video as beats. For each beat: its seconds, what is seen, what is said. Write the voice-over beat by beat and speak each with `motion_speak`. A beat lasts as long as its voice and a short pause, so the length of the video follows from the voice: a voice says about 2.3 words a second, so a video of 60 seconds needs some 140 words. After speaking, add up the lengths the tool gave. When the sum is more than a tenth away from the length that was asked for, add or cut beats and speak those before you write any scene.
 5. `motion_project_new`, then write the composition with `motion_file_write`. Never write more than about 150 lines in one call: a long answer is cut off on its way to Otake and is lost. So `index.html` is a short root that holds the styles they share and mounts one scene file for each beat, as the format reference says of sub-compositions, and each scene is a file of its own, written in its own call. Change files later with `motion_file_edit`.
 6. `motion_check`, and mend every error. Then `motion_look` at the start, the middle of every beat and the end, and mend what is reported. Go on until a look reports no defect that matters.
-7. `motion_render` a draft. Then answer with `show`: one or two lines on what you made and chose, a media block with exactly the path the render gave, and what the person can ask you to change. Render with the quality `final` only when the person asks for the final video.
+7. `motion_render` it. Then answer with `show`: one or two lines on what you made and chose, a media block with exactly the path the render gave, and what the person can ask you to change. Render with the quality `final` only when the person asks for the final video.
 
 A render and an installation take a while. When a tool answers that it is still working, call `motion_wait` and nothing else until it is done.
 
@@ -268,7 +268,7 @@ pub fn tools() -> Vec<Tool> {
             "Renders a project to a video file in the workspace and answers its path. It can take minutes: when it answers that it is still working, call motion_wait.",
             json!({
                 "project": project,
-                "quality": {"type": "string", "enum": ["draft", "looks", "final"], "description": "draft while working (default), final for the video the person keeps."},
+                "quality": {"type": "string", "enum": ["draft", "looks", "final"], "description": "looks (default): clear, for showing while you work. draft: rough and a little faster, for a quick check only. final: for the video the person keeps."},
                 "name": {"type": "string", "description": "The file's name without its ending. Default: the project's name."},
             }),
             &["project"],

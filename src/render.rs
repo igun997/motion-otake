@@ -385,8 +385,9 @@ pub fn locate(project: &str, time: f64, points: &[Point]) -> Result<String> {
 /// The name of a render's quality as HyperFrames knows it.
 pub fn quality(asked: &str) -> Result<&'static str> {
     match asked.trim().to_ascii_lowercase().as_str() {
-        "" | "draft" => Ok("draft"),
-        "looks" | "good" => Ok("looks"),
+        // Without a word: clear enough to judge the video by. A draft is rough.
+        "" | "looks" | "good" | "preview" => Ok("looks"),
+        "draft" | "rough" => Ok("draft"),
         "final" | "delivery" => Ok("delivery"),
         _ => Err(Error::invalid("the quality is `draft`, `looks` or `final`")),
     }
@@ -422,7 +423,8 @@ pub fn start(project: &str, asked: &str, name: &str) -> Result<(Command, Render)
     let quality = quality(asked)?;
     let slug = paths::slug(project)?;
     let name = match name.trim() {
-        "" if quality == "draft" => format!("{slug}-draft"),
+        // Every render before the final one is the same file: a person follows one video.
+        "" if quality != "delivery" => format!("{slug}-draft"),
         "" => slug.clone(),
         name => paths::slug(name)?,
     };
@@ -505,7 +507,8 @@ mod tests {
 
     #[test]
     fn a_quality_has_three_names() {
-        assert_eq!(quality("").unwrap(), "draft");
+        assert_eq!(quality("").unwrap(), "looks");
+        assert_eq!(quality("draft").unwrap(), "draft");
         assert_eq!(quality("Final").unwrap(), "delivery");
         assert!(quality("4k").is_err());
     }

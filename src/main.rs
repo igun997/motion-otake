@@ -30,10 +30,10 @@ use otake_plugin_sdk::{host, Describe, Error, Plugin, Result, Value, View};
 
 /// How long the call that starts long work waits for it before it answers that the work goes
 /// on: a plugin that answers stays free for its views meanwhile.
-const TURN: Duration = Duration::from_secs(45);
+const TURN: Duration = Duration::from_secs(20);
 /// How long the agent's `wait` waits: long enough that a render costs few of a run's steps,
 /// short enough that the plugin's page, which waits its turn behind it, stays close to live.
-const LONG_TURN: Duration = Duration::from_secs(60);
+const LONG_TURN: Duration = Duration::from_secs(30);
 
 /// What happens with long work once it is done.
 enum After {
@@ -222,7 +222,7 @@ impl Motion {
                 (
                     vec![choose],
                     vec![
-                        action("draft", "Render a draft", false),
+                        action("looks", "Render again", false),
                         action("final", "Render the final video", false),
                     ],
                 )
@@ -493,7 +493,7 @@ impl Views for Motion {
                     After::Skills,
                 )?
             }
-            ("studio", "draft" | "final") => {
+            ("studio", "looks" | "final") => {
                 let (command, render) = render::start(context.text("project"), action, "")?;
                 let what = format!("the render of `{}`", render.project);
                 self.begin(&what, command, After::Render(render))?

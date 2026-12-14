@@ -136,7 +136,7 @@ and whatever a composition loads when it renders (GSAP comes from a CDN).
 | `export` | a file of the project, put into the workspace |
 | `see` | a picture of the project or of the request, described the same way |
 | `locate` | the elements under the points of a drawing |
-| `render` | a draft or the final video, into the workspace |
+| `render` | the video, into the workspace: clear while it is worked on, final when you ask for it |
 | `wait` | waits for a render, an edit or an installation that is still going |
 
 These tools are the agent's alone: the workspace's own agent and MCP clients are not given
