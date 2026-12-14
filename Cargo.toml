@@ -14,7 +14,7 @@ path = "src/main.rs"
 [dependencies]
 base64 = "0.22"
 include_dir = "0.7"
-otake-plugin-sdk = { git = "https://github.com/igun997/otake", rev = "00b8a159bddfb51b177ccccfa2ad9230dfd8bf80" }
+otake-plugin-sdk = { git = "https://github.com/igun997/otake", tag = "v0.14.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

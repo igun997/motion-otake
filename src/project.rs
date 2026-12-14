@@ -232,7 +232,16 @@ pub fn files(project: &str) -> Result<String> {
     let lines: Vec<String> = found
         .iter()
         .take(300)
-        .map(|(path, bytes)| format!("- {path} ({})", text::size(*bytes)))
+        .map(|(path, bytes)| {
+            // A sound file says how long it plays: a scene is timed to its voice.
+            let length = path
+                .ends_with(".wav")
+                .then(|| std::fs::read(folder.join(path)).ok())
+                .flatten()
+                .and_then(|file| crate::gemini::seconds(&file))
+                .map_or_else(String::new, |seconds| format!(", {seconds:.2} s"));
+            format!("- {path} ({}{length})", text::size(*bytes))
+        })
         .collect();
     Ok(format!(
         "{project}: {}x{}, {} fps\n{}",

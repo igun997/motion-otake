@@ -111,7 +111,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 [[package]]
 name = "otake-plugin-sdk"
 version = "0.14.0"
-source = "git+https://github.com/igun997/otake?rev=00b8a159bddfb51b177ccccfa2ad9230dfd8bf80#00b8a159bddfb51b177ccccfa2ad9230dfd8bf80"
+source = "git+https://github.com/igun997/otake?tag=v0.14.0#a6b6cf1675781bda77d531bb704f71703d798f68"
 dependencies = [
  "base64",
  "serde",

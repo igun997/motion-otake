@@ -176,6 +176,8 @@ pub fn speak(
     paths::made(folder.join("assets").join("voice"))?;
     std::fs::write(paths::inside(&folder, &path)?, &file)
         .map_err(|e| Error::internal(format!("cannot keep the voice-over: {e}")))?;
+    // The words beside the sound: a later run reads what a clip says without hearing it.
+    let _ = std::fs::write(folder.join(format!("assets/voice/{name}.txt")), words);
     Ok(format!(
         "Spoke `{path}` with the voice {voice_name}: {length:.2} s ({}). Give its clip that \
          length, and time the scene to it.",
