@@ -53,6 +53,8 @@ struct Job {
 #[derive(Default)]
 struct Motion {
     job: Option<Job>,
+    /// How work ended that a view saw end, kept for the one who waits for it.
+    ended: Option<Result<String>>,
     bikin: bikin::Bikin,
     makers: image::Makers,
 }
@@ -67,6 +69,7 @@ impl Motion {
                 job.running.seconds()
             )));
         }
+        self.ended = None;
         self.job = Some(Job {
             what: what.to_owned(),
             running: run::Running::start(command)?,
@@ -78,7 +81,11 @@ impl Motion {
     /// Waits for the work under way, and finishes it when it is done.
     fn wait(&mut self, most: Duration) -> Result<String> {
         let Some(mut job) = self.job.take() else {
-            return Ok("Nothing is being worked on.".to_owned());
+            // A view may have seen the work end before the one who started it asked.
+            return self
+                .ended
+                .take()
+                .unwrap_or_else(|| Ok("Nothing is being worked on.".to_owned()));
         };
         let Some(done) = job.running.wait(most)? else {
             let said = format!(
@@ -118,6 +125,18 @@ impl Motion {
         }
     }
 
+    /// Finishes work that has ended, without waiting for work that has not. A view calls it:
+    /// a render a person started from the page has nobody else who waits for it, and its
+    /// video is to be on the page as soon as it is there.
+    fn settle(&mut self) {
+        if self.job.is_some() {
+            let ended = self.wait(Duration::ZERO);
+            if self.job.is_none() {
+                self.ended = Some(ended);
+            }
+        }
+    }
+
     /// What is being worked on, for a person or the agent to read.
     fn working(&self) -> Option<String> {
         self.job
@@ -142,6 +161,14 @@ impl Motion {
                     job.what,
                     job.running.seconds()
                 )
+            }
+            (None, _) if matches!(self.ended, Some(Err(_))) => {
+                let why = self
+                    .ended
+                    .as_ref()
+                    .and_then(|ended| ended.as_ref().err())
+                    .map_or_else(String::new, |e| e.message.clone());
+                format!("The last work did not end well: {}", run::tail(&why, 400))
             }
             (None, None) => "Motion is not set up on this Otake yet. An admin opens Settings, \
                              Plugins, Motion and chooses Install."
@@ -462,6 +489,7 @@ impl Tools for Motion {
 
 impl Views for Motion {
     fn render(&mut self, view: &str, _: &Context) -> Result<Rendered> {
+        self.settle();
         match view {
             "status" => Ok(self.status()),
             "studio" => Ok(self.studio()),

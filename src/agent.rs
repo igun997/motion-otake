@@ -31,6 +31,7 @@ The craft:
 - Draw pictures as inline SVG with a `data-role` group for each part, as `qwen-svg-style` says, and move those groups with GSAP. What that skill says of SMIL and of CSS keyframes that loop by themselves is for an SVG file that stands alone, not for a composition.
 - A picture that code draws badly (a scene like a photograph, a texture, a character) can be made with `motion_image`. Describe it fully and in the look of the video, `motion_see` it before you place it, and animate it like any element: a slow push in, a drift, a reveal. Shapes, icons, charts and type stay code.
 - Every beat moves: something enters, something is alive while it holds, something leaves or carries over into the next.
+- The first frame is what an app shows before the video plays. At 0 seconds the subject and the title are already there and sharp: the opening moves from a picture that reads, never from an empty, faded or blurred frame.
 - Each voice file is an audio clip on the timeline with its own start and length; the format reference says how.
 - Use what is in the project folder or drawn in code. No pictures or fonts from the internet unless the person gave them. The format reference lists the fonts that are at hand.
 - The words on screen and the voice are in the language of the request.

@@ -1,6 +1,6 @@
 id = "motion"
 name = "Motion"
-version = "0.2.1"
+version = "0.2.2"
 description = "An agent that makes motion videos for social media in any aspect ratio: written as code with HyperFrames and SVG, with a voice-over from Gemini."
 repository = "igun997/motion-otake"
 api = 1
