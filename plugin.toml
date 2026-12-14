@@ -1,15 +1,16 @@
 id = "motion"
 name = "Motion"
-version = "0.1.0"
+version = "0.2.0"
 description = "An agent that makes motion videos for social media in any aspect ratio: written as code with HyperFrames and SVG, with a voice-over from Gemini."
 repository = "igun997/motion-otake"
 api = 1
-otake = ">=0.14.0"
+otake = ">=0.14.1"
 runtime = "native"
 
 [permissions]
 network = ["generativelanguage.googleapis.com", "bikinmotion.id"]
 files = true
+model = true
 
 [provides]
 tools = true
@@ -43,6 +44,16 @@ hint = "A Gemini voice name such as Kore, Puck, Charon or Aoede. Empty: Kore."
 key = "vision_model"
 label = "Model that looks at frames"
 hint = "Empty: gemini-3.8-flash."
+
+[[settings]]
+key = "image_model"
+label = "Picture model of the workspace's chat endpoint"
+hint = "A model that makes pictures on an OpenAI-compatible endpoint, such as cx/gpt-6-luna or gpt-image-1. Empty: the workspace's chat model is tried, then Gemini."
+
+[[settings]]
+key = "gemini_image_model"
+label = "Gemini picture model"
+hint = "Used when the workspace's endpoint makes no pictures. Empty: gemini-3.1-flash-image (Nano Banana)."
 
 [[settings]]
 key = "tools_path"

@@ -13,11 +13,19 @@ motion videos for social media.
   CSS and GSAP on one timeline, with pictures drawn as SVG.
 - Files that come with a request (a logo, a picture, footage, a document) are used in the
   video.
+- Pictures that code draws badly (a scene like a photograph, a texture, a character) are made
+  by a model: the workspace's own chat endpoint when it makes pictures, else Gemini's Nano
+  Banana.
+- Footage, sound and pictures you gave can be changed: cut to a part, cropped, resized, sped
+  up, slowed down, made louder or softer, and a picture changed by words. The agent gives the
+  changed file back when that is what you asked for.
+- **Motion** in the sidebar is its own page: the video being worked on, the frames the agent
+  looked at last, and what is going on now, with the talk with the agent beside it.
 - You show what is wrong by drawing on a frame of the result: an area, an arrow or a line, each
   with a note. The agent finds the elements under your drawing and changes them.
 
 The agent is not the workspace's own agent. It has its own instructions, its own tools and its
-own thread, and Otake runs it with the workspace's chat model. Needs Otake 0.14.0 or later.
+own thread, and Otake runs it with the workspace's chat model. Needs Otake 0.14.1 or later.
 
 ## What it needs
 
@@ -45,10 +53,20 @@ FFmpeg. It runs with the rights of whoever runs Otake, and Otake says so before 
    is where videos go.
 4. In the same place choose **Install**. It fetches HyperFrames, its browser and its skills,
    and takes a few minutes the first time. The table shows what was found.
-5. Open the **Agent** page, choose **Motion** in the composer, and ask for a video.
+5. Open **Motion** in the sidebar and ask for a video in the chat beside the page. (Or open
+   the **Agent** page and choose **Motion** in the composer.)
 
 The chat model has to be one that stays on a long job: a video is some dozens of steps. Set a
 model for Motion alone in **Settings, Agent** when the workspace's own is a small one.
+
+### Pictures
+
+`motion_image` asks the workspace's chat endpoint first, on the route OpenAI-compatible
+servers have for pictures (`/images/generations`). Otake sends that request with the
+workspace's key. Name the model in the plugin's settings (**Picture model of the workspace's
+chat endpoint**, for example `cx/gpt-6-luna` or `gpt-image-1`); with none named the workspace's
+chat model is tried once. When the endpoint makes no pictures, Gemini's picture model does
+(`gemini-3.1-flash-image`, Nano Banana), with the Gemini key.
 
 ### bikinmotion (optional)
 
@@ -84,8 +102,8 @@ tools, one item at a time, and never stored.
   the account that runs Otake. HyperFrames runs a browser only from a folder nobody else can
   change, which is why they are not in Otake's data folder.
 
-Through Otake the plugin reaches `generativelanguage.googleapis.com` (Gemini) and
-`bikinmotion.id`. The Gemini key is put into the request by Otake and never read by the
+Through Otake the plugin reaches `generativelanguage.googleapis.com` (Gemini),
+`bikinmotion.id`, and the chat endpoint of the workspace it is switched on in (for pictures). The Gemini key is put into the request by Otake and never read by the
 plugin. As a program it also reaches, by itself, the npm registry and GitHub when it installs,
 and whatever a composition loads when it renders (GSAP comes from a CDN).
 
@@ -97,6 +115,8 @@ and whatever a composition loads when it renders (GSAP comes from a CDN).
 | Voice model | default `gemini-3.8-flash-tts` |
 | Voice | a Gemini voice name, default `Kore` |
 | Model that looks at frames | default `gemini-3.8-flash` |
+| Picture model of the workspace's chat endpoint | empty: the chat model is tried, then Gemini |
+| Gemini picture model | default `gemini-3.1-flash-image` |
 | Folders with node, ffmpeg, python3 and git | when Otake does not find them, for example `/opt/homebrew/bin` |
 
 ## The agent's tools
@@ -111,10 +131,13 @@ and whatever a composition loads when it renders (GSAP comes from a CDN).
 | `speak` | a line of the voice-over, and how long it is |
 | `check` | what the HyperFrames checks find |
 | `look` | frames at given times, described by a model that sees |
-| `see` | a picture that came with the request, described the same way |
+| `image` | a picture made by a model, or a picture of the project changed by words |
+| `media_edit` | a changed copy of footage, sound or a picture: cut, cropped, resized, faster, slower, louder, softer |
+| `export` | a file of the project, put into the workspace |
+| `see` | a picture of the project or of the request, described the same way |
 | `locate` | the elements under the points of a drawing |
 | `render` | a draft or the final video, into the workspace |
-| `wait` | waits for a render or an installation that is still going |
+| `wait` | waits for a render, an edit or an installation that is still going |
 
 These tools are the agent's alone: the workspace's own agent and MCP clients are not given
 them.

@@ -127,7 +127,23 @@ pub fn look(project: &str, times: &[f64], question: &str) -> Result<String> {
         setup::hyperframes(&folder, &["snapshot", "--at", &at, "--no-end", "--json"])?,
         Duration::from_secs(300),
     )?;
-    let frames: Vec<(f64, String)> = printed(&done.out)
+    let taken = printed(&done.out);
+    // The frames as one picture go to the workspace: the page of the plugin shows a person
+    // what the agent just looked at. Without a folder to put it in, the look goes on.
+    if let Some(sheet) = taken
+        .as_ref()
+        .and_then(|said| said["contactSheets"][0].as_str())
+    {
+        if let (Ok(output), Ok(slug)) = (output(), paths::slug(project)) {
+            let to = format!("{output}/{slug}/{slug}-frames.jpg");
+            if host::files::store(&to, sheet).is_ok() {
+                let mut kept = About::load(&folder);
+                kept.frames = Some(to);
+                let _ = kept.save(&folder);
+            }
+        }
+    }
+    let frames: Vec<(f64, String)> = taken
         .and_then(|said| said["frames"].as_array().cloned())
         .unwrap_or_default()
         .iter()
@@ -162,21 +178,32 @@ pub fn look(project: &str, times: &[f64], question: &str) -> Result<String> {
     Ok(text::part(&seen, 1))
 }
 
-/// Shows a picture to the model that sees: one that came with the request (a reference, a
-/// frame a person drew on) or one of a folder handed to the plugin.
-pub fn see(path: &str, question: &str) -> Result<String> {
+/// Shows a picture to the model that sees: a file of a project (a picture that was made or
+/// brought in), one that came with the request (a reference, a frame a person drew on), or
+/// one of a folder handed to the plugin.
+pub fn see(project: &str, path: &str, question: &str) -> Result<String> {
     let path = path.trim().trim_start_matches('/');
-    let lent = otake_plugin_sdk::tools::attached()
-        .into_iter()
-        .find(|attached| attached.path == path)
-        .map(|attached| attached.file);
-    let place = host::files::locate(lent.as_deref().unwrap_or(path)).map_err(|e| {
-        Error::not_found(format!(
-            "`{path}` is neither a file that came with this request nor in a folder handed to \
-             Motion ({})",
-            e.message
-        ))
-    })?;
+    let place = if project.trim().is_empty() {
+        let lent = otake_plugin_sdk::tools::attached()
+            .into_iter()
+            .find(|attached| attached.path == path)
+            .map(|attached| attached.file);
+        host::files::locate(lent.as_deref().unwrap_or(path)).map_err(|e| {
+            Error::not_found(format!(
+                "`{path}` is neither a file that came with this request nor in a folder handed \
+                 to Motion ({}). For a file of a project, name the project too.",
+                e.message
+            ))
+        })?
+    } else {
+        let file = paths::inside(&paths::project(project)?, path)?;
+        if !file.is_file() {
+            return Err(Error::not_found(format!(
+                "the project has no file `{path}`"
+            )));
+        }
+        file.to_string_lossy().into_owned()
+    };
     let picture = small(Path::new(&place))?;
     let asked = match question.trim() {
         "" => String::new(),
@@ -414,7 +441,6 @@ pub fn start(project: &str, asked: &str, name: &str) -> Result<(Command, Render)
             &fps,
             "--output",
             &file,
-            "--quiet",
         ],
     )?;
     Ok((

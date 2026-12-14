@@ -24,6 +24,9 @@ pub struct About {
     /// Where the last render is in the workspace, once there is one.
     #[serde(default)]
     pub rendered: Option<String>,
+    /// Where the frames of the last look are in the workspace, as one picture.
+    #[serde(default)]
+    pub frames: Option<String>,
 }
 
 impl About {
@@ -36,6 +39,7 @@ impl About {
                 height: 1080,
                 fps: 30,
                 rendered: None,
+                frames: None,
             })
     }
 
@@ -155,6 +159,7 @@ pub fn new(name: &str, asked: &str, seconds: f64, fps: u32) -> Result<String> {
         height,
         fps,
         rendered: None,
+        frames: None,
     }
     .save(&folder)?;
     Ok(format!(
@@ -163,37 +168,63 @@ pub fn new(name: &str, asked: &str, seconds: f64, fps: u32) -> Result<String> {
     ))
 }
 
-/// The projects of this workspace, newest first.
-pub fn list() -> Result<String> {
-    let mut found: Vec<(std::time::SystemTime, String)> = Vec::new();
+/// When something of a project was last written: the newest of its composition, what is kept
+/// about it, and its scenes.
+fn touched(folder: &Path) -> std::time::SystemTime {
+    let scenes = std::fs::read_dir(folder.join("compositions"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path());
+    [folder.join("index.html"), folder.join("motion.json")]
+        .into_iter()
+        .chain(scenes)
+        .filter_map(|file| std::fs::metadata(file).ok()?.modified().ok())
+        .max()
+        .unwrap_or(std::time::UNIX_EPOCH)
+}
+
+/// The projects of this workspace by name, the one worked on last first.
+pub fn all() -> Result<Vec<(String, About)>> {
+    let mut found = Vec::new();
     if let Ok(folders) = std::fs::read_dir(paths::projects()?) {
         for entry in folders.flatten() {
             let folder = entry.path();
-            let Ok(meta) = std::fs::metadata(folder.join("index.html")) else {
-                continue;
-            };
-            let about = About::load(&folder);
+            if folder.join("index.html").is_file() {
+                found.push((
+                    touched(&folder),
+                    entry.file_name().to_string_lossy().into_owned(),
+                    About::load(&folder),
+                ));
+            }
+        }
+    }
+    found.sort_by_key(|found| std::cmp::Reverse(found.0));
+    Ok(found
+        .into_iter()
+        .map(|(_, name, about)| (name, about))
+        .collect())
+}
+
+/// The projects of this workspace, newest first.
+pub fn list() -> Result<String> {
+    let lines: Vec<String> = all()?
+        .into_iter()
+        .take(40)
+        .map(|(name, about)| {
             let rendered = about.rendered.map_or_else(
                 || "not rendered yet".to_owned(),
                 |path| format!("last render: {path}"),
             );
-            found.push((
-                meta.modified().unwrap_or(std::time::UNIX_EPOCH),
-                format!(
-                    "- {}: {}x{}, {} fps, {rendered}",
-                    entry.file_name().to_string_lossy(),
-                    about.width,
-                    about.height,
-                    about.fps
-                ),
-            ));
-        }
-    }
-    if found.is_empty() {
+            format!(
+                "- {name}: {}x{}, {} fps, {rendered}",
+                about.width, about.height, about.fps
+            )
+        })
+        .collect();
+    if lines.is_empty() {
         return Ok("There is no project yet. Make one with `motion_project_new`.".to_owned());
     }
-    found.sort_by_key(|found| std::cmp::Reverse(found.0));
-    let lines: Vec<String> = found.into_iter().take(40).map(|(_, line)| line).collect();
     Ok(lines.join("\n"))
 }
 

@@ -35,7 +35,7 @@ pub fn vision_model() -> String {
     setting("vision_model", "gemini-3.8-flash")
 }
 
-fn generate(model: &str, body: &Value) -> Result<Value> {
+pub fn generate(model: &str, body: &Value) -> Result<Value> {
     let response = Request::post(format!("{API}/{model}:generateContent"))
         .header("x-goog-api-key", "${secret.gemini_api_key}")
         .json(body)?

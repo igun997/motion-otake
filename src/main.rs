@@ -8,6 +8,8 @@
 mod agent;
 mod bikin;
 mod gemini;
+mod image;
+mod media;
 mod paths;
 mod project;
 mod render;
@@ -21,19 +23,22 @@ use std::time::Duration;
 
 use otake_plugin_sdk::agents::{self, Agents};
 use otake_plugin_sdk::tools::{self, Tools};
-use otake_plugin_sdk::views::{self, Action, Block, Context, Outcome, Rendered, Views};
-use otake_plugin_sdk::{Describe, Error, Plugin, Result, Value, View};
+use otake_plugin_sdk::views::{
+    self, Action, Block, Choice, Context, Field, Outcome, Rendered, Views,
+};
+use otake_plugin_sdk::{host, Describe, Error, Plugin, Result, Value, View};
 
 /// How long the call that starts long work waits for it before it answers that the work goes
 /// on: a plugin that answers stays free for its views meanwhile.
 const TURN: Duration = Duration::from_secs(45);
-/// How long the agent's `wait` waits. A long render is minutes of work, and each wait is one
-/// of the steps a run has.
-const LONG_TURN: Duration = Duration::from_secs(240);
+/// How long the agent's `wait` waits: long enough that a render costs few of a run's steps,
+/// short enough that the plugin's page, which waits its turn behind it, stays close to live.
+const LONG_TURN: Duration = Duration::from_secs(60);
 
 /// What happens with long work once it is done.
 enum After {
     Render(render::Render),
+    Edit(media::Edit),
     Install,
     Skills,
 }
@@ -49,6 +54,7 @@ struct Job {
 struct Motion {
     job: Option<Job>,
     bikin: bikin::Bikin,
+    makers: image::Makers,
 }
 
 impl Motion {
@@ -86,6 +92,7 @@ impl Motion {
         };
         match job.after {
             After::Render(render) => render::finish(&render, &done),
+            After::Edit(edit) => media::finish(&edit, &done),
             After::Install => {
                 let done = done.checked("the installation")?;
                 Ok(done
@@ -116,6 +123,120 @@ impl Motion {
         self.job
             .as_ref()
             .map(|job| format!("{} ({} s so far)", job.what, job.running.seconds()))
+    }
+
+    /// The plugin's own page: the video being worked on with its last render and the frames
+    /// the agent looked at last, what is going on now, and the other projects. Otake puts the
+    /// talk with the agent beside it.
+    fn studio(&self) -> Rendered {
+        let projects = project::all().unwrap_or_default();
+        let there = |path: &str| matches!(host::files::stat(path), Ok(Some(_)));
+        let state = match (&self.job, setup::cli_version()) {
+            (Some(job), _) => {
+                let said = job
+                    .running
+                    .saying()
+                    .map_or_else(String::new, |line| format!(" {line}"));
+                format!(
+                    "Working on {}: {} s so far.{said}",
+                    job.what,
+                    job.running.seconds()
+                )
+            }
+            (None, None) => "Motion is not set up on this Otake yet. An admin opens Settings, \
+                             Plugins, Motion and chooses Install."
+                .to_owned(),
+            (None, Some(_)) if projects.is_empty() => {
+                "No video yet. Ask Motion for one in the chat beside this page: what it is \
+                 about, how long, and which shape."
+                    .to_owned()
+            }
+            (None, Some(_)) => "Play the video, and say what to change in the chat beside this \
+                                page. To show where, stop at a frame and choose Mark up."
+                .to_owned(),
+        };
+        let mut blocks = vec![Block::Text { text: state }];
+        if let Some((name, about)) = projects.first() {
+            blocks.push(Block::Text {
+                text: format!(
+                    "{name}: {} by {} pixels, {} frames a second.",
+                    about.width, about.height, about.fps
+                ),
+            });
+            if let Some(video) = about.rendered.as_deref().filter(|path| there(path)) {
+                blocks.push(Block::Media {
+                    path: video.to_owned(),
+                });
+            }
+            if let Some(frames) = about.frames.as_deref().filter(|path| there(path)) {
+                blocks.push(Block::Text {
+                    text: "The frames the agent looked at last:".to_owned(),
+                });
+                blocks.push(Block::Media {
+                    path: frames.to_owned(),
+                });
+            }
+        }
+        if projects.len() > 1 {
+            blocks.push(Block::Table {
+                title: "Projects".to_owned(),
+                columns: vec![
+                    "Project".to_owned(),
+                    "Size".to_owned(),
+                    "Last render".to_owned(),
+                ],
+                rows: projects
+                    .iter()
+                    .take(30)
+                    .map(|(name, about)| {
+                        vec![
+                            name.clone(),
+                            format!("{}x{}", about.width, about.height),
+                            about
+                                .rendered
+                                .clone()
+                                .unwrap_or_else(|| "none yet".to_owned()),
+                        ]
+                    })
+                    .collect(),
+            });
+        }
+        let action = |id: &str, label: &str, primary: bool| Action {
+            id: id.to_owned(),
+            label: label.to_owned(),
+            confirm: None,
+            primary,
+        };
+        let (fields, actions) = match (&self.job, projects.first()) {
+            (Some(_), _) => (Vec::new(), vec![action("wait", "Check progress", true)]),
+            (None, Some((newest, _))) => {
+                let mut choose = Field::new("select", "project", "Project", newest.clone());
+                choose.options = projects
+                    .iter()
+                    .take(50)
+                    .map(|(name, _)| Choice {
+                        value: name.clone(),
+                        label: name.clone(),
+                    })
+                    .collect();
+                (
+                    vec![choose],
+                    vec![
+                        action("draft", "Render a draft", false),
+                        action("final", "Render the final video", false),
+                    ],
+                )
+            }
+            (None, None) => (Vec::new(), Vec::new()),
+        };
+        Rendered {
+            title: "Motion".to_owned(),
+            blocks,
+            fields,
+            actions,
+            // While something is being worked on the page follows it.
+            refresh: self.job.is_some().then_some(5),
+        }
     }
 
     fn status(&self) -> Rendered {
@@ -214,6 +335,7 @@ impl Motion {
             ],
             fields: Vec::new(),
             actions,
+            refresh: self.job.is_some().then_some(5),
         }
     }
 }
@@ -281,7 +403,45 @@ impl Tools for Motion {
                 let what = format!("the render of `{}`", render.project);
                 self.begin(&what, command, After::Render(render))
             }
-            "see" => render::see(text("file"), text("ask")),
+            "image" => self.makers.make(
+                text("project"),
+                text("name"),
+                text("prompt"),
+                text("shape"),
+                text("from"),
+            ),
+            "media_edit" => {
+                let side = |index: usize| args["crop"][index].as_f64();
+                let change = media::Change {
+                    start: number(args, "start"),
+                    end: number(args, "end"),
+                    crop: match (side(0), side(1), side(2), side(3)) {
+                        (Some(left), Some(top), Some(right), Some(bottom)) => {
+                            Some([left, top, right, bottom])
+                        }
+                        _ if args["crop"].is_null() => None,
+                        _ => {
+                            return Err(Error::invalid(
+                                "crop is four numbers: [left, top, right, bottom]",
+                            ))
+                        }
+                    },
+                    width: number(args, "width"),
+                    speed: number(args, "speed"),
+                    volume: number(args, "volume"),
+                };
+                let (command, edit) = media::start(
+                    text("project"),
+                    text("file"),
+                    text("name"),
+                    &change,
+                    args["still"].as_bool().unwrap_or(false),
+                )?;
+                let what = format!("the change of `{}`", text("file"));
+                self.begin(&what, command, After::Edit(edit))
+            }
+            "export" => media::export(text("project"), text("file"), text("to")),
+            "see" => render::see(text("project"), text("file"), text("ask")),
             "locate" => {
                 let points: Vec<render::Point> = args["points"]
                     .as_array()
@@ -304,16 +464,14 @@ impl Views for Motion {
     fn render(&mut self, view: &str, _: &Context) -> Result<Rendered> {
         match view {
             "status" => Ok(self.status()),
+            "studio" => Ok(self.studio()),
             other => Err(Error::not_found(format!("Motion has no view `{other}`"))),
         }
     }
 
-    fn action(&mut self, view: &str, action: &str, _: &Context) -> Result<Outcome> {
-        if view != "status" {
-            return Err(Error::not_found(format!("Motion has no view `{view}`")));
-        }
-        let said = match action {
-            "install" => {
+    fn action(&mut self, view: &str, action: &str, context: &Context) -> Result<Outcome> {
+        let said = match (view, action) {
+            ("status", "install") => {
                 let missing: Vec<&str> = setup::needs()
                     .iter()
                     .filter(|need| !need.ok())
@@ -327,7 +485,7 @@ impl Views for Motion {
                 }
                 self.begin("the installation", setup::install()?, After::Install)?
             }
-            "bikinmotion" => {
+            ("status", "bikinmotion") => {
                 let command = self.bikin.update()?;
                 self.begin(
                     "the installation of the bikinmotion skills",
@@ -335,13 +493,32 @@ impl Views for Motion {
                     After::Skills,
                 )?
             }
-            "wait" => self.wait(Duration::from_secs(20))?,
-            other => return Err(Error::not_found(format!("Motion has no action `{other}`"))),
+            ("studio", "draft" | "final") => {
+                let (command, render) = render::start(context.text("project"), action, "")?;
+                let what = format!("the render of `{}`", render.project);
+                self.begin(&what, command, After::Render(render))?
+            }
+            ("status" | "studio", "wait") => self.wait(Duration::from_secs(20))?,
+            _ => {
+                return Err(Error::not_found(format!(
+                    "Motion has no action `{action}` in `{view}`"
+                )))
+            }
         };
         // While the work goes on the view says so; its answer is the message once it is done.
+        // What is said to the agent names its tools: a person is told without them.
+        let said = said
+            .split(" It is in the workspace:")
+            .next()
+            .unwrap_or_default()
+            .to_owned();
         Ok(Outcome {
             message: self.job.is_none().then_some(said),
-            view: Some(self.status()),
+            view: Some(if view == "studio" {
+                self.studio()
+            } else {
+                self.status()
+            }),
         })
     }
 }
@@ -356,11 +533,18 @@ impl Plugin for Motion {
     fn describe(&mut self) -> Result<Describe> {
         Ok(Describe {
             tools: agent::tools(),
-            views: vec![View {
-                id: "status".to_owned(),
-                title: "Motion".to_owned(),
-                place: "settings".to_owned(),
-            }],
+            views: vec![
+                View {
+                    id: "status".to_owned(),
+                    title: "Motion".to_owned(),
+                    place: "settings".to_owned(),
+                },
+                View {
+                    id: "studio".to_owned(),
+                    title: "Motion".to_owned(),
+                    place: "page".to_owned(),
+                },
+            ],
             agents: vec![agent::director()],
             ..Describe::default()
         })

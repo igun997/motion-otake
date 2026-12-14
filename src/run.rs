@@ -144,6 +144,20 @@ impl Running {
         self.started.elapsed().as_secs()
     }
 
+    /// The last line it wrote so far: where a long job says how far it is.
+    pub fn saying(&self) -> Option<String> {
+        [&self.err, &self.out].into_iter().find_map(|path| {
+            let bytes = std::fs::read(path).ok()?;
+            let from = bytes.len().saturating_sub(4096);
+            let text = String::from_utf8_lossy(&bytes[from..]).into_owned();
+            // A progress line is drawn over itself with carriage returns.
+            text.split(['\n', '\r'])
+                .map(str::trim)
+                .rfind(|line| !line.is_empty())
+                .map(|line| tail(line, 160))
+        })
+    }
+
     /// Waits up to `most` for it to end. `None`: it is still running.
     pub fn wait(&mut self, most: Duration) -> Result<Option<Done>> {
         let until = Instant::now() + most;
