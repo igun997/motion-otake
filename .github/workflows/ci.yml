@@ -29,7 +29,7 @@ jobs:
         include:
           - os: ubuntu-22.04
             asset: plugin-x86_64-linux
-          - os: macos-14
+          - os: macos-15
             asset: plugin-aarch64-macos
     runs-on: ${{ matrix.os }}
     steps:
